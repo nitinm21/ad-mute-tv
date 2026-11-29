@@ -19,7 +19,9 @@ TIME = re.compile(r"^(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\.(\d{3}) ")
 EPOCH = re.compile(r"^\s*(\d{9,11})\.(\d{3})\s")
 TAG = re.compile(r"^([VDIWEF])/([^(]*?)\s*\(\s*(\d+)\):\s?")  # D/OMX_VDEC(  670): -> 670 670 D OMX_VDEC:
 KEEP = re.compile(r"\[VO\] h_width=|OMX_VDEC: flush: port|offtunnel\] new-frame: .*first"
-                  r"|onPlaybackStateChanged\(\): com\.amazon\.amazonvideo\.livingroom : PlaybackState")
+                  r"|onPlaybackStateChanged\(\): com\.amazon\.amazonvideo\.livingroom : PlaybackState"
+                  r"|Navigated to https://www\.youtube\.com/tv|isTypeSupported\(\"video/mp4; codecs=\\\"avc1[^;]*; enable"
+                  r"|Creating SbPlayerPrivateImpl|CreateVideoMediaCodec: video_codec|Video EOS enqueued")
 
 
 def to_epoch_lines(path, year, start, end):

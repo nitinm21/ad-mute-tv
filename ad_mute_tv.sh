@@ -1,6 +1,27 @@
 #!/system/bin/sh
-# Mutes Netflix and Prime Video ad breaks on a Realtek Google TV (tested on the Philips R8G). Runs ON
-# THE TV as the shell user. No root.
+# Mutes Netflix, Prime Video and YouTube ad breaks on a Google TV (tested on the Philips R8G), and
+# presses Skip on YouTube ads. Runs ON THE TV as the shell user. No root.
+#
+# YOUTUBE (com.google.android.youtube.tv) logs its player. Its media session and accessibility tree
+# do not show ads (the session keeps the video's title and all actions during an ad).
+#   - Before it plays, the app asks which formats the TV decodes, one group of questions per video:
+#       isTypeSupported("video/mp4; codecs=\"avc1...\"; ...; width=W; height=H; framerate=F; bitrate=B")
+#     A page with an ad before the video asks for TWO videos (the video, then the ad) between
+#     "Navigated to .../tv#/watch" and the first "Creating SbPlayerPrivateImpl". A page with no ad
+#     asks for one, or none when the video was preloaded. Only lines with "enableflushduringseek"
+#     count: the app's capability test at its first video has four avc1 lines without it.
+#     Seen 2026-11-28: 5 of 5 ad breaks (7 ads), 0 of 4 starts with no ad, 0 previews. The watcher
+#     mutes at "Creating", about 0.4 s before the ad's first frame.
+#   - Every ad and the video each get their own player. When a new player starts during an ad:
+#     no format group was asked during the ad -> it is the video. Otherwise the new player's size
+#     and frame rate (CreateVideoMediaCodec: frame_size_hint=WxH, fps=F) are compared with the
+#     video's and the asked group's. If that does not settle it, a "Video EOS enqueued" within
+#     YT_WAIT seconds means a short stream, so another ad. (A group asked 5 s into an ad was the
+#     next ad once, and was never played twice.)
+#   - Skip: YT_SKIP seconds after an ad's player starts, the watcher presses OK (the Skip button has
+#     the focus when it shows). If that paused playback, it presses OK again.
+#   - An ad in the middle of a video is not handled yet: the watcher only logs a new player that
+#     starts with no page load.
 #
 # PRIME VIDEO (com.amazon.amazonvideo.livingroom) says when an ad plays, in its public media session.
 # During an ad it takes away the seek, fast-forward and rewind actions, and it gives them back the
@@ -62,6 +83,12 @@ STATE=$DIR/ad_mute.state     # "movie", "hand" (Prime: unmuted by hand, wait for
 IGNORE=$DIR/ad_mute.ignore   # epoch seconds until which a switch is ignored (after a hand unmute)
 NETFLIX=com.netflix.ninja
 PRIME=com.amazon.amazonvideo.livingroom
+YT=com.google.android.youtube.tv
+YTP=$DIR/ad_mute.ytp         # serial number of YouTube's current player
+YTW=$DIR/ad_mute.ytw         # serial of the player the watcher is still deciding about, or 0
+YT_CAP=180                   # longest YouTube ad break, in seconds of playing
+YT_SKIP=6.5                  # press OK this long after an ad's player starts (Skip shows at 5 s of play)
+YT_WAIT=3                    # how long to wait for the short-stream sign when the sizes do not settle it
 PRIME_CAP=600                # Prime tells us when the ad ends; this cap is only a last resort
 SMALL=720                    # a VO width at or below this is the switch blip
 CAP=150                      # longest ad break, in seconds of playing (the longest seen was 77 s)
@@ -118,6 +145,40 @@ read_state() {
   read -r S_MODE S_TOKEN S_WM S_START S_APP < "$STATE" 2>/dev/null
   S_APP=${S_APP:-$NETFLIX}
 }
+yt_in_ad() {   # true while a YouTube ad break is on (muted by us, or unmuted by hand)
+  read_state
+  [ "$S_MODE" != movie ] && [ "$S_APP" = "$YT" ]
+}
+yt_movie() {   # $1 = why. The video plays: end the YouTube ad break.
+  read_state
+  [ "$S_APP" = "$YT" ] || return 0
+  if [ "$S_MODE" = ad ]; then end_ad "$1"; elif [ "$S_MODE" = hand ]; then echo movie > "$STATE"; fi
+}
+yt_match() {   # player W H F, then a format group's W H F. Prints 1 for the same shape and frame rate.
+  [ $# -eq 6 ] || { echo 0; return; }
+  d=$(($3 - $6)); { [ $d -le 1 ] && [ $d -ge -1 ]; } || { echo 0; return; }   # the player says 25 for 24
+  d=$(($1 * $5 - $2 * $4)); [ $d -lt 0 ] && d=$((0 - d))
+  if [ $((d * 50)) -le $(($1 * $5)) ]; then echo 1; else echo 0; fi
+}
+yt_skip() {    # $1 = serial of the ad's player, $2 = seconds to wait first. Presses OK for Skip.
+  sleep "$2"
+  [ "$(cat "$YTP" 2>/dev/null)" = "$1" ] || return 0      # that ad is over already
+  yt_in_ad || return 0
+  on_top "$YT" || return 0
+  cmd input keyevent 23
+  sleep 2
+  if [ "$(cat "$YTP" 2>/dev/null)" = "$1" ]; then r="the ad plays on (no Skip button)"; else r="ad skipped"; fi
+  if [ "$(nf_state "$YT")" = PAUSED ]; then
+    cmd input keyevent 23; r="$r; the press paused playback, pressed OK again to resume"
+  fi
+  log "pressed OK for Skip: $r"
+}
+yt_wait() {    # $1 = player serial. No short-stream sign in YT_WAIT seconds: it is the video.
+  sleep $YT_WAIT
+  [ "$(cat "$YTP" 2>/dev/null)" = "$1" ] && [ "$(cat "$YTW" 2>/dev/null)" = "$1" ] || return 0
+  echo 0 > "$YTW"
+  yt_movie "a new player started and its stream is long"
+}
 
 start_ad() {   # $1 = how it was seen, $2 = the app (default Netflix)
   token=$NOW$$; app=${2:-$NETFLIX}
@@ -142,7 +203,7 @@ end_ad() {     # $1 = why
 }
 
 guard() {      # $1 = token of this ad break, $2 = the app. Enforces the cap, hand unmutes and leaving the app.
-  played=0; last=$(clock); cap=$CAP; [ "$2" = "$PRIME" ] && cap=$PRIME_CAP
+  played=0; last=$(clock); cap=$CAP; [ "$2" = "$PRIME" ] && cap=$PRIME_CAP; [ "$2" = "$YT" ] && cap=$YT_CAP
   while :; do
     sleep $POLL
     read_state
@@ -151,6 +212,8 @@ guard() {      # $1 = token of this ad break, $2 = the app. Enforces the cap, ha
     if [ "$S_WM" = 1 ] && [ "$(muted)" = false ]; then
       if [ "$2" = "$PRIME" ]; then
         echo hand > "$STATE"; log "sound turned back on by hand: left on until Prime Video reports the movie"
+      elif [ "$2" = "$YT" ]; then
+        echo "hand - 0 0 $YT" > "$STATE"; log "sound turned back on by hand: left on until the video starts"
       else
         echo movie > "$STATE"; echo $(($(clock) + WINDOW)) > "$IGNORE"
         log "sound turned back on by hand: taken as the movie; a switch in the next ${WINDOW}s is ignored"
@@ -177,6 +240,7 @@ fi
 [ "$DRY" = 1 ] || echo $$ > "$PIDFILE"
 echo movie > "$STATE"
 echo 0 > "$IGNORE"
+echo 0 > "$YTP"; echo 0 > "$YTW"
 [ "$DRY" = 1 ] || log "started, pid $$"
 
 source_lines() {
@@ -185,8 +249,9 @@ source_lines() {
 
 started=$(date +%s)
 last_small=0
+yt_watch=0; yt_nav=0; yt_n=0; yt_keys=; yt_c=; yt_a=; yt_last=; yt_pend=0; yt_dead=0; yt_serial=0; yt_t0=0
 source_lines \
-  | grep --line-buffered -E '\[VO\] h_width=|offtunnel\] new-frame: .*first|onPlaybackStateChanged\(\): com\.amazon\.amazonvideo\.livingroom : PlaybackState' \
+  | grep --line-buffered -E '\[VO\] h_width=|offtunnel\] new-frame: .*first|onPlaybackStateChanged\(\): com\.amazon\.amazonvideo\.livingroom : PlaybackState|Navigated to https://www\.youtube\.com/tv|isTypeSupported\("video/mp4; codecs=\\"avc1[^;]*; enable|Creating SbPlayerPrivateImpl|CreateVideoMediaCodec: video_codec|Video EOS enqueued' \
   | while read -r line; do
   [ "$DRY" = 1 ] || [ $(($(date +%s) - started)) -ge 3 ] || continue   # the line logcat replays at start
   ts=${line%% *}                                          # logcat's own time, 1795848540.808
@@ -196,12 +261,75 @@ source_lines \
 
   if [ "$DRY" = 1 ]; then                                 # the guard loop's cap, on the line clock
     read_state
-    cap=$CAP; [ "$S_APP" = "$PRIME" ] && cap=$PRIME_CAP
+    cap=$CAP; [ "$S_APP" = "$PRIME" ] && cap=$PRIME_CAP; [ "$S_APP" = "$YT" ] && cap=$YT_CAP
     if [ "$S_MODE" = ad ] && [ $((now - S_START)) -ge $cap ]; then
       end_ad "cap of ${cap}s"
     fi
   fi
 
+  if [ "$yt_pend" = 2 ] && [ "$now" -ge "$yt_dead" ]; then  # no short-stream sign in time: the video
+    yt_pend=0; echo 0 > "$YTW"; yt_movie "a new player started and its stream is long"
+  fi
+  case "$line" in
+    *'Navigated to https://www.youtube.com/tv'*)          # YouTube opened a page
+      case "$line" in *'tv#/watch'*) yt_watch=1 ;; *) yt_watch=0 ;; esac
+      yt_nav=1; yt_n=0; yt_keys=; yt_c=; yt_last=; yt_pend=0; echo 0 > "$YTW"
+      yt_movie "YouTube opened another page"
+      continue ;;
+    *'isTypeSupported("video/mp4; codecs=\"avc1'*)        # one line per video that YouTube prepares
+      # (grep let through only the lines with "; enable...": the app's one-time capability test has none)
+      w=${line#*width=}; w=${w%%;*}; h=${line#*height=}; h=${h%%;*}
+      f=${line#*framerate=}; f=${f%%;*}; f=${f%%.*}; b=${line#*bitrate=}; b=${b%%[!0-9]*}
+      case "$w$h$f$b" in ''|*[!0-9]*) continue ;; esac
+      key="$w.$h.$f.$b"
+      case "$yt_keys" in
+        *"|$key|"*) ;;
+        *) yt_keys="$yt_keys|$key|"; yt_n=$((yt_n + 1)); yt_last="$w $h $f"; [ -n "$yt_c" ] || yt_c="$w $h $f" ;;
+      esac
+      continue ;;
+    *'Creating SbPlayerPrivateImpl'*)                     # a new player: an ad, the video or a preview
+      n=$yt_n; a=$yt_last; nav=$yt_nav
+      yt_n=0; yt_keys=; yt_last=; yt_pend=0; yt_nav=0; yt_t0=$now
+      yt_serial=$((yt_serial + 1)); echo $yt_serial > "$YTP"; echo 0 > "$YTW"
+      if yt_in_ad; then
+        if [ "$n" -eq 0 ]; then yt_movie "the video's player started"
+        else yt_pend=1; yt_a=$a; fi
+        continue
+      fi
+      [ "$S_MODE" = movie ] || continue                   # another app's ad break
+      [ "$yt_watch" = 1 ] || continue                     # a preview on a browse page
+      if [ "$n" -ge 2 ]; then
+        [ "$DRY" = 1 ] || on_top "$YT" || continue
+        start_ad "YouTube prepared two videos" "$YT"
+        [ "$DRY" = 1 ] || yt_skip $yt_serial $YT_SKIP &
+      elif [ "$nav" = 0 ]; then
+        [ "$DRY" = 1 ] || on_top "$YT" || continue
+        log "note: a YouTube player started with no page load, $n new format groups (not acted on)"
+      fi
+      continue ;;
+    *'CreateVideoMediaCodec: video_codec='*)              # the size and frame rate of the new player
+      [ "$yt_pend" = 1 ] || continue
+      s=${line#*frame_size_hint=}; s=${s%%,*}; w=${s%x*}; h=${s#*x}; f=${line#*fps=}; f=${f%%[!0-9]*}
+      case "$w$h$f" in ''|*[!0-9]*) w=0; h=0; f=0 ;; esac
+      cm=$(yt_match $w $h $f $yt_c); am=$(yt_match $w $h $f $yt_a)
+      if [ "$am" = 1 ] && [ "$cm" = 0 ]; then
+        yt_pend=0; log "next ad in the break (${w}x$h at $f fps is the ad's format)"
+        [ "$DRY" = 1 ] || yt_skip $yt_serial $YT_SKIP &
+      elif [ "$cm" = 1 ] && [ "$am" = 0 ]; then
+        yt_pend=0; yt_movie "the video's player started (${w}x$h at $f fps)"
+      else
+        yt_pend=2; yt_dead=$((now + YT_WAIT)); echo $yt_serial > "$YTW"
+        [ "$DRY" = 1 ] || yt_wait $yt_serial &
+      fi
+      continue ;;
+    *'Video EOS enqueued'*)                               # the whole stream is loaded: a short one
+      [ "$yt_pend" = 2 ] || continue
+      [ "$(cat "$YTW" 2>/dev/null)" = "$yt_serial" ] || { yt_pend=0; continue; }
+      yt_pend=0; echo 0 > "$YTW"; log "next ad in the break (a short stream)"
+      d=$((7 - (now - yt_t0))); [ $d -lt 1 ] && d=1
+      [ "$DRY" = 1 ] || yt_skip $yt_serial $d &
+      continue ;;
+  esac
   case "$line" in
     *"$PRIME : PlaybackState"*)                           # Prime Video's media session changed
       st=${line#*\{state=}; st=${st%%\(*}
@@ -220,6 +348,7 @@ source_lines \
   esac
   read_state
   [ "$S_MODE" = ad ] && [ "$S_APP" = "$PRIME" ] && continue    # the Netflix signals mean nothing in a Prime ad
+  [ "$S_MODE" != movie ] && [ "$S_APP" = "$YT" ] && continue   # nor in a YouTube ad
 
   case "$line" in
     *'new-frame: pts='*)                                  # the first audio frame of a stream
