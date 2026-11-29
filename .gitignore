@@ -1,0 +1,6 @@
+.venv/
+tools/adbkey/
+__pycache__/
+.DS_Store
+*.log
+!tests/fixtures/*.log

@@ -1,0 +1,38 @@
+1795911564.689 0 0 I : 00:19:25.327 (1)-0135	[I][VO] h_width=480
+1795911565.689 0 0 I : 00:19:26.327 (3)-0135	[I][VO] h_width=1920
+1795911595.739 0 0 I : 00:19:56.377 (0)-0135	[I][VO] h_width=480
+1795911596.739 0 0 I : 00:19:57.377 (0)-0135	[I][VO] h_width=1920
+1795911679.947 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795911680.045 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=453280 ms 0x26e7c40(90k), size=2560, pliPts=0x636e9e5, first
+1795911689.361 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795911689.433 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=524192 ms 0x2cfde40(90k), size=2560, pliPts=0x643ce5e, first
+1795911895.997 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795911896.078 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=800576 ms 0x44b6c80(90k), size=2560, pliPts=0x75f9709, first
+1795911918.818 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795911918.901 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=872096 ms 0x4ada440(90k), size=2560, pliPts=0x77eeea1, first
+1795911922.758 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795911926.271 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=0 ms 0x0(90k), size=768, pliPts=0x7890dd2, first
+1795911970.756 0 0 I : 00:26:11.394 (2)-0135	[I][VO] h_width=480
+1795911971.758 0 0 I : 00:26:12.396 (2)-0135	[I][VO] h_width=1920
+1795912005.237 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912005.303 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=117440 ms 0xa14780(90k), size=2560, pliPts=0x7f59688, first
+1795912086.677 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912086.765 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=267040 ms 0x16eb940(90k), size=2560, pliPts=0x865756c, first
+1795912092.828 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912092.886 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=338144 ms 0x1d05ec0(90k), size=2560, pliPts=0x86ddd70, first
+1795912096.719 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912096.800 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=415808 ms 0x23b0680(90k), size=2560, pliPts=0x8733d39, first
+1795912111.965 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912112.025 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=457664 ms 0x2748180(90k), size=2560, pliPts=0x88825ea, first
+1795912124.212 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912124.276 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=555968 ms 0x2fb8180(90k), size=2560, pliPts=0x898f8fb, first
+1795912139.140 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912139.241 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=623200 ms 0x357d5c0(90k), size=2560, pliPts=0x8ad85eb, first
+1795912208.750 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912208.826 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=783616 ms 0x4342200(90k), size=2560, pliPts=0x90d1599, first
+1795912265.648 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912266.900 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=0 ms 0x0(90k), size=768, pliPts=0x95cd620, first
+1795912296.340 0 0 I : 00:31:36.978 (1)-0135	[I][VO] h_width=480
+1795912297.340 0 0 I : 00:31:37.978 (1)-0135	[I][VO] h_width=1920
+1795912352.880 670 670 D OMX_VDEC: flush: port=0xffffffff
+1795912352.952 534 534 D AudioHw: [000001b2][offtunnel] new-frame: pts=117056 ms 0xa0c080(90k), size=2560, pliPts=0x9d302d4, first
