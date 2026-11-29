@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start, stop and inspect the Netflix ad-mute watcher on the TV. Run this on your computer.
+# Start, stop and inspect the Netflix and Prime Video ad-mute watcher on the TV. Run this on your computer.
 # The watcher itself is ad_mute_tv.sh. It runs on the TV and stops when the TV reboots,
 # so run this script again after a reboot (USB debugging must still be on).
 #
@@ -36,11 +36,15 @@ echo "TV:        $(getprop ro.product.brand) $(getprop ro.product.model), Androi
 echo "Chip:      $soc $(getprop ro.soc.model)"
 nf=no; pm list packages com.netflix.ninja | grep -q "^package:com.netflix.ninja$" && nf=yes
 echo "Netflix:   $nf"
+pv=no; pm list packages com.amazon.amazonvideo.livingroom | grep -q "^package:com.amazon.amazonvideo.livingroom$" && pv=yes
+echo "Prime Video: $pv"
 a=$(logcat -d 2>/dev/null | grep -c "offtunnel\] new-frame: .*first")
 v=$(logcat -d 2>/dev/null | grep -c "\[VO\] h_width=")
 echo "Signals in the log now: $a audio-start lines, $v video-switch lines"
 rt=no; case "$soc$(getprop ro.board.platform)" in *[Rr]ealtek*|*rtd*) rt=yes ;; esac
-if [ $nf = no ]; then echo "RESULT: no. Netflix (com.netflix.ninja) is not installed."
+if [ $pv = yes ]; then echo "Prime Video ads: yes. That signal comes from the app, not from the chip. The RESULT below is for Netflix."; fi
+if [ $nf = no ] && [ $pv = yes ]; then echo "RESULT: yes. Netflix is not installed, and Prime Video needs no driver signals. Start the watcher with ./ad_mute.sh"
+elif [ $nf = no ]; then echo "RESULT: no. Netflix (com.netflix.ninja) and Prime Video (com.amazon.amazonvideo.livingroom) are not installed."
 elif [ "$a" -gt 0 ] && [ "$v" -gt 0 ]; then echo "RESULT: yes. Both signals are present. Start the watcher with ./ad_mute.sh"
 elif [ "$a" -gt 0 ] || [ "$v" -gt 0 ]; then echo "RESULT: partly. Only one signal is present. Play Netflix, seek once, wait for an ad break, then run --check again."
 elif [ $rt = yes ]; then echo "RESULT: not yet known. This is a Realtek TV but the log has no signal lines. Play Netflix for a minute, seek once, then run --check again."

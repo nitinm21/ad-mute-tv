@@ -1,7 +1,20 @@
 #!/system/bin/sh
-# Mutes Netflix ad breaks on a Realtek Google TV (tested on the Philips R8G). Runs ON THE TV as the
-# shell user. No root.
+# Mutes Netflix and Prime Video ad breaks on a Realtek Google TV (tested on the Philips R8G). Runs ON
+# THE TV as the shell user. No root.
 #
+# PRIME VIDEO (com.amazon.amazonvideo.livingroom) says when an ad plays, in its public media session.
+# During an ad it takes away the seek, fast-forward and rewind actions, and it gives them back the
+# moment the movie starts. Bluetooth's media bridge logs every change of that session:
+#   AudioMediaPlayerWrapper: onPlaybackStateChanged(): com.amazon... : PlaybackState {state=PLAYING(3),
+#     position=0, ..., speed=0.0, ..., actions=1049095, ...       an ad    (no ACTION_SEEK_TO, bit 256)
+#     position=0, ..., speed=1.0, ..., actions=1049455, ...       the movie
+# Seen 2026-11-28 on a 96 s ad before a movie: the actions dropped 0.1 s before the ad's first frame
+# and came back on the movie's first frame. Pause, resume and seeks in the movie keep the seek bit.
+# (The ad is stitched into the movie's stream, so the Realtek signals below do not show it: the player
+# position is the movie position plus the ads played so far.) This is a level signal, so the guard
+# loop also reads it from `dumpsys media_session` every POLL seconds and repairs a missed line.
+#
+# NETFLIX:
 # Netflix gives no ad signal of its own (no text in the accessibility tree, no log line, its
 # media-session position keeps counting through ads, screenshots are empty). Two driver signals do:
 #
@@ -28,7 +41,9 @@
 #   - If you unmute or change the volume during an ad, the watcher takes your word that it is the
 #     movie, and ignores the next switch for WINDOW seconds (it would be that ad's end).
 #   - Leaving Netflix ends the ad state and restores the sound.
-#   - It only acts while Netflix is the app on screen. It never mutes if you had muted already.
+#   - It only acts while Netflix or Prime Video is the app on screen, each on its own signals. It never
+#     mutes if you had muted already.
+#   - Prime Video: after a hand unmute the watcher stays out until Prime reports the movie again.
 #
 # Muting uses the remote's mute key (KEYCODE_VOLUME_MUTE 164, a toggle) through `cmd input`, and reads
 # the real mute state from `dumpsys audio` before and after, so a toggle never goes the wrong way.
@@ -36,15 +51,18 @@
 # state file changes. Started and stopped by ad_mute.sh. Dies on a TV reboot.
 #
 # Replay (on a computer, no TV): AD_MUTE_DRY=1 AD_MUTE_DIR=<dir> sh ad_mute_tv.sh < epoch-format lines.
-# tools/replay.py does this from a saved logcat. Mute, Netflix-on-top and the clock are faked.
+# tools/replay.py does this from a saved logcat. Mute, the app on screen and the clock are faked.
 
 DRY=${AD_MUTE_DRY:-0}
 DIR=${AD_MUTE_DIR:-/data/local/tmp}
 LOG=$DIR/ad_mute.log
 PIDFILE=$DIR/ad_mute.pid
-STATE=$DIR/ad_mute.state     # "movie", or "ad <token> <1 if we muted, else 0> <start epoch>"
+STATE=$DIR/ad_mute.state     # "movie", "hand" (Prime: unmuted by hand, wait for the movie), or
+                             # "ad <token> <1 if we muted, else 0> <start epoch> <package>"
 IGNORE=$DIR/ad_mute.ignore   # epoch seconds until which a switch is ignored (after a hand unmute)
 NETFLIX=com.netflix.ninja
+PRIME=com.amazon.amazonvideo.livingroom
+PRIME_CAP=600                # Prime tells us when the ad ends; this cap is only a last resort
 SMALL=720                    # a VO width at or below this is the switch blip
 CAP=150                      # longest ad break, in seconds of playing (the longest seen was 77 s)
 WINDOW=150                   # after a hand unmute, ignore a switch for this long
@@ -63,36 +81,53 @@ if [ "$DRY" = 1 ]; then
   muted()  { cat "$DIR/fake_muted" 2>/dev/null || echo false; }
   press_mute() { m=true; [ "$(muted)" = true ] && m=false; echo $m > "$DIR/fake_muted"; }
   on_top() { return 0; }
+  prime_now() { echo unknown; }
   clock()  { echo "$NOW"; }
 else
   muted() {    # prints true or false. awk reads all of dumpsys, so dumpsys never hits a closed pipe.
     dumpsys audio | awk '/^- STREAM_MUSIC:/ {f = 1; next} f && /Muted:/ {print $2; f = 0}'
   }
   press_mute() { cmd input keyevent 164; }
-  on_top() {   # is Netflix the app on screen?
-    dumpsys activity activities | grep topResumedActivity | grep -q "$NETFLIX"
+  on_top() {   # is this app ($1, default Netflix) the app on screen?
+    dumpsys activity activities | grep topResumedActivity | grep -q "${1:-$NETFLIX}"
+  }
+  prime_now() {  # ad, movie or unknown, from Prime's media session as it is now
+    a=$(dumpsys media_session | awk -v p="package=$PRIME" '
+      index($0, p) {f = 1; next}
+      f && /state=PlaybackState/ {s = $0; sub(/.*\{state=/, "", s); sub(/\(.*/, "", s)
+        sub(/.*[^m] actions=/, ""); sub(/,.*/, ""); print s, $0; f = 0}')
+    prime_kind ${a:-x x}
   }
   clock() { date +%s; }
 fi
-nf_state() {   # PLAYING, PAUSED, ... from Netflix's media session
-  dumpsys media_session | awk -v p="package=$NETFLIX" '
+prime_kind() { # $1 = state name, $2 = actions. Prints ad, movie or unknown.
+  case "$2" in ''|*[!0-9]*) echo unknown; return ;; esac
+  case "$1" in
+    PLAYING|BUFFERING|PAUSED|FAST_FORWARDING|REWINDING)
+      if [ $(($2 & 256)) -eq 0 ]; then echo ad; else echo movie; fi ;;
+    *) echo movie ;;                                      # NONE, STOPPED, ERROR: nothing plays
+  esac
+}
+nf_state() {   # PLAYING, PAUSED, ... from an app's ($1, default Netflix) media session
+  dumpsys media_session | awk -v p="package=${1:-$NETFLIX}" '
     index($0, p) {f = 1; next}
     f && /state=PlaybackState/ {sub(/.*state=/, ""); sub(/\(.*/, ""); print; f = 0}'
 }
 read_state() {
-  S_MODE=movie; S_TOKEN=; S_WM=0; S_START=0
-  read -r S_MODE S_TOKEN S_WM S_START < "$STATE" 2>/dev/null
+  S_MODE=movie; S_TOKEN=; S_WM=0; S_START=0; S_APP=
+  read -r S_MODE S_TOKEN S_WM S_START S_APP < "$STATE" 2>/dev/null
+  S_APP=${S_APP:-$NETFLIX}
 }
 
-start_ad() {   # $1 = how it was seen
-  token=$NOW$$
+start_ad() {   # $1 = how it was seen, $2 = the app (default Netflix)
+  token=$NOW$$; app=${2:-$NETFLIX}
   if [ "$(muted)" = true ]; then
-    echo "ad $token 0 $NOW" > "$STATE"; log "ad break started ($1); already muted, sound left alone"
+    echo "ad $token 0 $NOW $app" > "$STATE"; log "ad break started ($1); already muted, sound left alone"
   else
     press_mute
-    echo "ad $token 1 $NOW" > "$STATE"; log "ad break started ($1): muted ($(muted))"
+    echo "ad $token 1 $NOW $app" > "$STATE"; log "ad break started ($1): muted ($(muted))"
   fi
-  [ "$DRY" = 1 ] || guard "$token" &
+  [ "$DRY" = 1 ] || guard "$token" "$app" &
 }
 
 end_ad() {     # $1 = why
@@ -106,23 +141,30 @@ end_ad() {     # $1 = why
   fi
 }
 
-guard() {      # $1 = token of this ad break. Enforces CAP, hand unmutes and leaving Netflix.
-  played=0; last=$(clock)
+guard() {      # $1 = token of this ad break, $2 = the app. Enforces the cap, hand unmutes and leaving the app.
+  played=0; last=$(clock); cap=$CAP; [ "$2" = "$PRIME" ] && cap=$PRIME_CAP
   while :; do
     sleep $POLL
     read_state
     { [ "$S_MODE" = ad ] && [ "$S_TOKEN" = "$1" ]; } || return 0
-    if ! on_top; then end_ad "left Netflix"; return 0; fi
+    if ! on_top "$2"; then end_ad "left the app"; return 0; fi
     if [ "$S_WM" = 1 ] && [ "$(muted)" = false ]; then
-      echo movie > "$STATE"; echo $(($(clock) + WINDOW)) > "$IGNORE"
-      log "sound turned back on by hand: taken as the movie; a switch in the next ${WINDOW}s is ignored"
+      if [ "$2" = "$PRIME" ]; then
+        echo hand > "$STATE"; log "sound turned back on by hand: left on until Prime Video reports the movie"
+      else
+        echo movie > "$STATE"; echo $(($(clock) + WINDOW)) > "$IGNORE"
+        log "sound turned back on by hand: taken as the movie; a switch in the next ${WINDOW}s is ignored"
+      fi
       return 0
     fi
+    if [ "$2" = "$PRIME" ] && [ "$(prime_now)" = movie ]; then
+      end_ad "Prime Video's session shows the movie"; return 0
+    fi
     now=$(clock)
-    [ "$(nf_state)" = PLAYING ] && played=$((played + now - last))
+    [ "$(nf_state "$2")" = PLAYING ] && played=$((played + now - last))
     last=$now
-    if [ $played -ge $CAP ]; then
-      end_ad "cap of ${CAP}s"; return 0
+    if [ $played -ge $cap ]; then
+      end_ad "cap of ${cap}s"; return 0
     fi
   done
 }
@@ -144,7 +186,7 @@ source_lines() {
 started=$(date +%s)
 last_small=0
 source_lines \
-  | grep --line-buffered -E '\[VO\] h_width=|offtunnel\] new-frame: .*first' \
+  | grep --line-buffered -E '\[VO\] h_width=|offtunnel\] new-frame: .*first|onPlaybackStateChanged\(\): com\.amazon\.amazonvideo\.livingroom : PlaybackState' \
   | while read -r line; do
   [ "$DRY" = 1 ] || [ $(($(date +%s) - started)) -ge 3 ] || continue   # the line logcat replays at start
   ts=${line%% *}                                          # logcat's own time, 1795848540.808
@@ -154,10 +196,30 @@ source_lines \
 
   if [ "$DRY" = 1 ]; then                                 # the guard loop's cap, on the line clock
     read_state
-    if [ "$S_MODE" = ad ] && [ $((now - S_START)) -ge $CAP ]; then
-      end_ad "cap of ${CAP}s"
+    cap=$CAP; [ "$S_APP" = "$PRIME" ] && cap=$PRIME_CAP
+    if [ "$S_MODE" = ad ] && [ $((now - S_START)) -ge $cap ]; then
+      end_ad "cap of ${cap}s"
     fi
   fi
+
+  case "$line" in
+    *"$PRIME : PlaybackState"*)                           # Prime Video's media session changed
+      st=${line#*\{state=}; st=${st%%\(*}
+      act=${line#*actions=}; act=${act%%,*}
+      kind=$(prime_kind "$st" "$act")
+      read_state
+      if [ "$kind" = ad ]; then
+        [ "$S_MODE" = movie ] || continue                 # already in the ad, or unmuted by hand
+        [ "$DRY" = 1 ] || on_top "$PRIME" || continue
+        start_ad "Prime Video took away seeking" "$PRIME"
+      elif [ "$kind" = movie ]; then
+        if [ "$S_MODE" = hand ]; then echo movie > "$STATE"
+        elif [ "$S_MODE" = ad ] && [ "$S_APP" = "$PRIME" ]; then end_ad "Prime Video gave seeking back"; fi
+      fi
+      continue ;;
+  esac
+  read_state
+  [ "$S_MODE" = ad ] && [ "$S_APP" = "$PRIME" ] && continue    # the Netflix signals mean nothing in a Prime ad
 
   case "$line" in
     *'new-frame: pts='*)                                  # the first audio frame of a stream
