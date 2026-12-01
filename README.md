@@ -1,4 +1,6 @@
-# Mute Netflix, Prime Video and YouTube ads on Google TV
+# Mute Netflix, Prime Video and YouTube ads on Google TV, automatically
+
+https://github.com/user-attachments/assets/2049dcee-0571-43c5-bac6-5140f4e3e755
 
 When an ad starts, your TV mutes itself. When your show comes back, so does the sound. You never
 touch the remote.
@@ -6,10 +8,7 @@ touch the remote.
 Ad Mute TV is a small script that runs on the TV itself. It needs no root and no app install, and
 it leaves Netflix, Prime Video and YouTube untouched. One command removes it.
 
-
-
-Built and tested on a Philips R8G running Google TV 14. Not sure about your TV? Setup starts with a
-check that gives you a yes or a no and changes nothing on the TV.
+Not sure about your TV? Setup starts with a check that gives you a yes or a no and changes nothing on the TV.
 
 ## Set up with your coding agent
 
