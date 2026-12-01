@@ -1,64 +1,28 @@
-# Mute Netflix, Prime Video and YouTube ads on Google TV, instantly
+# Mute Netflix, Prime Video and YouTube ads on Google TV
 
-A 384-line shell script that runs on your TV. When a Netflix, Prime Video or YouTube ad starts, it
-mutes the sound. When your show comes back, it restores the sound. You do not touch the remote.
+When an ad starts, your TV goes quiet. When your show comes back, so does the sound. You never
+touch the remote.
 
-No root. No app to install. The script does not modify Netflix, Prime Video or YouTube. One command
-removes it.
+Ad Mute TV is a small script that runs on the TV itself. It needs no root and no app install, and
+it leaves Netflix, Prime Video and YouTube untouched. One command removes it.
 
 <!-- DEMO: put a 15-second clip here (movie, ad starts, mute icon appears, movie returns, sound returns). -->
 
-This is the log from a real evening on my TV:
+It mutes ads. It doesn't skip or block them, so the ad still plays, just in silence. On YouTube,
+you can press Skip yourself when the button appears.
 
-```
-17:10:38 ad break started (video switch): muted
-17:11:54 ad break ended (switched back to the movie): unmuted
-17:21:00 ad break started (a stream started at 0): muted
-17:21:14 ad break ended (switched back to the movie): unmuted
-17:32:04 ad break started (a stream started at 0): muted
-17:32:33 ad break ended (switched back to the movie): unmuted
-23:13:02 ad break started (Prime Video took away seeking): muted
-23:15:41 ad break ended (Prime Video gave seeking back): unmuted
-00:03:56 ad break started (YouTube prepared two videos): muted
-00:04:06 ad break ended (the video's player started): unmuted
-```
+Built and tested on a Philips R8G running Google TV 14. Not sure about your TV? Setup starts with a
+check that gives you a yes or a no and changes nothing on the TV.
 
-The first six lines are Netflix. The next two are Prime Video. The last two are YouTube.
+## Set up with your coding agent
 
-On Netflix, the watcher presses mute one to two seconds after an ad starts. On Prime Video and
-YouTube, it presses mute as the ad starts. It does not skip or block ads. The ad still plays, in
-silence. On YouTube you can press Skip yourself when the button appears.
+The fastest route, if you use Claude Code, Codex, Gemini CLI or another agent with shell access.
 
-## Will it work on my TV?
+You need a Mac or Linux computer with Python 3, on the same Wi-Fi as the TV. On Windows, use WSL.
 
-For Netflix, the watcher reads two log lines that Realtek's audio and video drivers write. Your TV
-must have those drivers. For Prime Video, the watcher reads the playback status that the Prime
-Video app reports to Android, so that part does not depend on the chip. For YouTube, the watcher
-reads the log lines that the YouTube app writes about its player, so that part does not depend on
-the chip either.
-
-| Requirement | Detail |
-|---|---|
-| TV chip | Realtek. Tested on the RTD2851F. |
-| TV software | Google TV. Tested on Google TV 14 (Android 14). |
-| Tested model | Philips R8G, firmware UKRE.260524.058. This is the only model tested so far. |
-| App | The Netflix TV app (`com.netflix.ninja`) or the Prime Video TV app (`com.amazon.amazonvideo.livingroom`), on a plan with ads, or the YouTube TV app (`com.google.android.youtube.tv`). One watcher covers all three apps. |
-| Computer | A Mac or Linux computer on the same Wi-Fi as the TV, with Python 3. On Windows, use WSL. |
-| TV setting | USB debugging stays on. |
-
-Other Realtek Google TVs probably work, because TV makers share the chip vendor's drivers. I did
-not test them. TVs with MediaTek or Amlogic chips do not write these log lines, so the watcher sees
-no Netflix ads there. The Prime Video and YouTube parts can work on those TVs, but I tested them
-only on the Philips R8G.
-
-You do not need to know your chip. The `--check` command reads it from the TV and gives you a yes
-or a no. It changes nothing on the TV.
-
-## Setup with your coding agent
-
-If you use Claude Code, Codex, Gemini CLI or a similar agent with shell access, paste this prompt
-into it. First, do step 1 of the manual setup (turn on USB debugging). The agent cannot do that
-step for you.
+1. Turn on USB debugging on the TV. This is step 1 of the manual setup below, and it's the one
+   step the agent can't do for you.
+2. Paste this prompt into your agent.
 
 ```text
 Set up the ad-mute watcher on my Google TV. It mutes ads in Netflix, Prime Video and YouTube. Use
@@ -102,42 +66,43 @@ Rules:
 - Do not put my TV's IP address, serial number or Wi-Fi name in any file, commit or issue.
 ```
 
-## Manual setup
+<details>
+<summary><h2>Manual setup</h2></summary>
 
-You need about five minutes. Every command runs on your computer, not on the TV.
+It takes about five minutes. Every command runs on your computer, not on the TV.
 
-### 1. Turn on USB debugging on the TV
+#### 1. Turn on USB debugging on the TV
 
 1. Open Settings > System > About.
-2. Go to "Android TV OS build" and press OK seven times. The TV says that you are a developer.
+2. Go to "Android TV OS build" and press OK seven times, until the TV says you are a developer.
 3. Go back to Settings > System > Developer options.
 4. Turn on "USB debugging". If you see "Wireless debugging" or "Network debugging", turn that on
    too.
 
-The name is misleading. You do not need a USB cable. The connection goes over Wi-Fi.
+Despite the name, you don't need a USB cable. The connection goes over Wi-Fi.
 
-### 2. Find the TV's IP address
+#### 2. Find the TV's IP address
 
 Open Settings > Network & Internet and select your Wi-Fi network. The IP address looks like
-`192.168.1.50`. The commands below use that example. Replace it with yours.
+`192.168.1.50`. The commands below use that example, so swap in your own.
 
-### 3. Get the code
+#### 3. Get the code
 
 ```bash
 git clone https://github.com/nitinm21/ad-mute-tv
 cd ad-mute-tv
 ```
 
-### 4. Make sure that your TV is supported
+#### 4. Check that your TV is supported
 
 ```bash
 TV_HOST=192.168.1.50 ./ad_mute.sh --check
 ```
 
 The first run installs a small ADB client into a `.venv` folder inside the repository. ADB is the
-standard Android tool that lets a computer run commands on a device.
+standard Android tool for running commands on a device from a computer.
 
-Look at the TV. It shows "Allow USB debugging?". Select "Always allow from this computer" and
+Now look at the TV. It asks "Allow USB debugging?". Select "Always allow from this computer" and
 press OK.
 
 The output looks like this:
@@ -154,204 +119,73 @@ YouTube ads: yes. That signal comes from the app, not from the chip. The RESULT 
 RESULT: yes. Both signals are present. Start the watcher with ./ad_mute.sh
 ```
 
-If the result is "partly" or "not yet known", the TV's log is empty of signals for now. Play
-something on Netflix for one minute, seek forward once, and run `--check` again. If there are
-still no signal lines, the watcher cannot mute Netflix ads on your TV. Prime Video and YouTube do
-not need these signal lines.
+If the result is "partly" or "not yet known", the TV just hasn't played enough Netflix yet. Play
+something on Netflix for a minute, seek forward once, and run `--check` again. If the result
+doesn't change, the watcher can't mute Netflix ads on your TV. Prime Video and YouTube can still
+work.
 
-### 5. Start the watcher
+#### 5. Start the watcher
 
 ```bash
 TV_HOST=192.168.1.50 ./ad_mute.sh
 ```
 
-It prints `ad-mute watcher running`. You can close the terminal and turn off the computer. The
-watcher runs on the TV.
+It prints `ad-mute watcher running`. You can close the terminal and even turn off the computer,
+because the watcher runs on the TV.
 
-### 6. Watch something
+#### 6. Watch something
 
 Open Netflix, Prime Video or YouTube. At the next ad break, the mute icon appears. When the show
-returns, the icon goes away.
+returns, it goes away.
+
 To see what the watcher did:
 
 ```bash
 TV_HOST=192.168.1.50 ./ad_mute.sh --status
 ```
 
+</details>
+
 ## Commands
+
+Put `TV_HOST=<your TV's IP>` in front of each one.
 
 | Command | What it does |
 |---|---|
-| `./ad_mute.sh --check` | Reports the TV's chip and the support result. Read-only. |
+| `./ad_mute.sh --check` | Tells you whether your TV is supported. Changes nothing. |
 | `./ad_mute.sh` | Copies the watcher to the TV and starts it. Run it again to restart. |
-| `./ad_mute.sh --status` | Shows the watcher's state (running or not) and the last five log lines. |
+| `./ad_mute.sh --status` | Shows whether the watcher is running, and its last five log lines. |
 | `./ad_mute.sh --log` | Shows the full log of ad breaks. |
-| `./ad_mute.sh --stop` | Stops the watcher. If the watcher muted the sound, this restores it. |
+| `./ad_mute.sh --stop` | Stops the watcher and restores the sound if it was muted. |
 | `./ad_mute.sh --remove` | Stops the watcher and deletes its files from the TV. |
 
-Put `TV_HOST=<your TV's IP>` in front of each command.
+## Limitations
 
-## Limits
+- **A TV restart stops the watcher.** Android doesn't let a script start at boot without root, so
+  run `./ad_mute.sh` again after a restart. Standby is fine.
+- **It's tested on one TV.** Other Google TVs with a Realtek chip will likely work. On MediaTek
+  and Amlogic TVs, Netflix detection won't work, but Prime Video and YouTube may.
+- **Netflix mutes a beat late.** You hear the first second or two of each ad.
+- **YouTube ads in the middle of a video aren't muted yet.** Ads before a video are. After two
+  ads in a row, your video can start with up to four seconds of silence.
+- **Prime Video and YouTube support is newer** and has seen less testing than Netflix.
+- **Apps and firmware change.** An update to Netflix, Prime Video, YouTube or the TV can break
+  detection. If the watcher ever gets it wrong, press mute on your remote and it backs off. If
+  you do nothing, a safety timer restores the sound.
+- **USB debugging stays on.** A computer you've approved on the TV screen can run commands on the
+  TV. Use this on a home network you trust, and don't forward port 5555 from your router.
 
-- A TV restart stops the watcher. Android does not let an unrooted shell script start at
-  boot. After a restart, run `./ad_mute.sh` again. Standby does not stop it.
-- It is tested on one TV model. See the table above.
-- On Netflix, it mutes one to two seconds after the ad starts, so you hear the first moment of an
-  ad.
-- A Netflix title that you start from its first second, with no ad before it, is an untested case.
-  If it starts muted, press mute on the remote. The watcher accepts your choice and stays out of
-  the way.
-- Netflix, Prime Video and YouTube can change their players, and a firmware update can change the driver
-  logs. Each change can stop the detection. If the watcher is ever wrong on Netflix, the
-  150-second cap restores the sound. On Prime Video, the watcher reads the playback status again
-  every two seconds, with a 600-second cap as the last resort.
-- The Prime Video part is new. It is tested on one evening with two ad breaks.
-- The YouTube part is new. It is tested on two days with twelve ad breaks, all before a video.
-  An ad in the middle of a YouTube video is not muted yet. The watcher only writes a log line
-  when it sees a possible one.
-- On YouTube, the watcher does not press Skip. The TV's log does not show when the Skip button is
-  on screen, and a blind key press is not safe. In my tests, the OK key paused one ad and opened
-  the advertiser's side panel on another, and the "next" media key jumped to another video.
-- On YouTube, when two ads play in a row, the watcher tells the second ad from your video by the
-  picture size and frame rate. If that does not decide it, the watcher waits up to 4 seconds, so
-  a video can start with up to 4 seconds of silence. If the YouTube watcher is ever wrong, a
-  180-second cap restores the sound.
-- USB debugging stays on, which lets a computer that you approved on the TV screen run commands on
-  the TV. Use it on a home network that you trust. Do not forward port 5555 from your router.
+## Your TV isn't supported?
 
-## How it works
+Open an issue with the output of `./ad_mute.sh --check`. The same approach can work on other
+chips, and I'm glad to help you look.
 
-Netflix gives an outside program no sign that an ad is playing. I looked at each usual source
-first:
-
-- Screenshots of Netflix are empty, because the video is protected.
-- The accessibility tree, the text that screen readers use, has no text in it.
-- The app's own log says nothing about ads.
-- The playback position that Netflix reports to Android keeps counting through an ad.
-
-The sign is one layer down, in the logs of the TV's chip drivers. The watcher reads two lines.
-
-Signal 1 is the audio start. After each seek and at the start of each title, the audio driver logs
-the timestamp of the first audio frame of the new stream. The movie resumes at its own position,
-for example `pts=453280 ms`. An ad is a separate stream, so it starts at `pts=0`. In my
-measurements, 6 of 6 ads after a seek started at 0, and 0 of 40 normal seeks did.
-
-```
-AudioHw: [offtunnel] new-frame: pts=453280 ms ..., first     <- the movie, after a seek
-AudioHw: [offtunnel] new-frame: pts=0 ms ..., first          <- an ad
-```
-
-Signal 2 is the video switch. In the middle of an episode the audio does not restart, so signal 1
-is silent. But the video output driver shows a 480-pixel-wide picture for one second each time the
-player changes between the movie and an ad.
-
-```
-[VO] h_width=480      <- the player changed streams
-[VO] h_width=1920
-```
-
-Signal 1 tells the watcher which state it is in. Signal 2 only says that the state changed. The
-watcher is a small state machine with two states, movie and ad. Signal 2 flips the state, and each
-signal 1 sets it again from the facts. A wrong guess therefore lasts until the next seek at most.
-
-The watcher also protects you from its own mistakes:
-
-- It restores the sound after 150 seconds of ad playing time. The longest break that I measured
-  was 77 seconds.
-- If you turn the sound back on during an "ad", it accepts that the movie is playing.
-- If you leave the app during an ad, it restores the sound.
-- If you muted the TV before the ad, it leaves the sound off after the ad.
-- It reads the real mute state before and after each key press, so a toggle never goes the wrong
-  way.
-
-### Prime Video
-
-Prime Video is simpler, because the app reports its ads. Each Android media app publishes a
-playback status: playing or paused, the position, and the actions that a remote can use. During an
-ad, Prime Video removes the seek, fast-forward and rewind actions from that status. It restores
-them on the first frame of the movie.
-
-```
-PlaybackState {state=PLAYING(3), position=2262778, speed=0.0, ..., actions=1049095, ...}   <- an ad
-PlaybackState {state=PLAYING(3), position=2262875, speed=1.0, ..., actions=1049455, ...}   <- the movie
-```
-
-The watcher reads each change of that status from the TV's log and looks at one bit of the
-`actions` number, the bit for seeking. If the bit is absent, an ad is playing. This is a direct
-statement of the state, so there is nothing to guess. On my TV, one evening had an ad before the
-movie, one ad break in the middle, more than ten seeks and several pauses. The watcher muted the two breaks
-and nothing else. During an ad, the watcher also reads the status directly every two seconds, so a
-missed log line cannot leave the sound off.
-
-If you turn the sound back on during a Prime Video ad, the watcher leaves it on until the movie
-returns.
-
-### YouTube
-
-YouTube does not report its ads the way Prime Video does. During an ad, its playback status keeps
-the title of your video and all the usual actions. Its accessibility tree is empty. But the
-YouTube app writes a detailed log of its video player, and the ad shows there before it plays.
-
-Before YouTube plays a video, it asks the TV which video formats it can decode. It asks one group
-of questions for each video that it prepares, and each group ends with the audio formats. A page
-with no ad prepares one video. A page with an ad prepares two: your video, and the ad.
-
-```
-Navigated to https://www.youtube.com/tv#/watch?v=...
-isTypeSupported("video/mp4; codecs=\"av01.0.12M.08\"; ...; width=3840; height=1608; framerate=24; ...")   <- your video
-isTypeSupported("audio/webm; codecs=\"opus\"; channels=2")
-isTypeSupported("video/mp4; codecs=\"av01.0.08M.08\"; ...; width=1920; height=1080; framerate=30; ...")   <- the ad
-isTypeSupported("audio/webm; codecs=\"opus\"; channels=2")
-Creating SbPlayerPrivateImpl. There are 1 players.                                                        <- the ad starts
-```
-
-The watcher counts the groups between the page load and the first player. If there are two, the
-first player is an ad, and the watcher mutes about 0.4 seconds before the ad's first frame. On my
-TV, two days had twelve ad breaks, many videos with no ad, and several previews on the home page.
-In a replay of both recordings, the watcher mutes the twelve breaks and nothing else.
-
-Each ad and your video get a player of their own, so the end of the break is a new player. Five
-of the twelve breaks had two ads. If YouTube asked about no new format during the ad, the new
-player is your video. If it did, the new player can be a second ad, and the watcher compares its
-picture size and frame rate with your video's. A stream that loads completely in its first
-seconds is also an ad. If nothing shows an ad within 4 seconds, the watcher takes the new player
-as your video and unmutes.
-
-The watcher does not press Skip, because the log does not show the Skip button.
-
-If you turn the sound back on during a YouTube ad, the watcher leaves it on until your video
-starts.
-
-The full reasoning is in the comments at the top of [`ad_mute_tv.sh`](ad_mute_tv.sh).
-
-## Tests
-
-You can run the watcher on a computer with no TV. `tools/replay.py` feeds a saved TV log through
-the same script, with the mute key and the clock replaced by fakes. The test replays a real
-Netflix evening: 13 normal seeks, one mid-episode ad break, and two ads after a seek. A second test
-replays a Prime Video evening: an ad before a movie, one ad break in the middle, and more than ten seeks.
-Two more tests replay YouTube recordings: twelve ad breaks, five of them with two ads, videos with
-no ad, a 60 fps video, and videos that started by autoplay.
-
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-To replay your own TV's log, save it with `logcat -d -v epoch` and run
-`python3 tools/replay.py <file>`.
-
-## Your TV is not supported?
-
-Open an issue with the output of `./ad_mute.sh --check`. If your TV has a different chip, the same
-method can still work: record `logcat` through one ad break and look for lines that appear only at
-the start and the end of the break. I am glad to help you look.
-
-Remove your IP address, serial number and Wi-Fi name from anything that you post.
+Remove your IP address, serial number and Wi-Fi name from anything you post.
 
 ## Credits
 
 The ADB client in `tools/tv.py` comes from [CleanYourTV](https://github.com/Gathin23/cleanyourtv)
-by Gathin, under the MIT license. I found the ad signal while I worked in my fork of that project,
+by Gathin, under the MIT license. I found the ad signal while working in my fork of that project,
 which removes bloatware from Android TVs. If your TV's home screen is full of ads, start there.
 
 This project is not affiliated with Netflix, Amazon, Google, YouTube, Philips or Realtek.
