@@ -1,8 +1,7 @@
 # Mute Netflix, Prime Video and YouTube ads on Google TV, instantly
 
-A 385-line shell script that runs on your TV. When a Netflix, Prime Video or YouTube ad starts, it
-mutes the sound. When your show comes back, it restores the sound. On YouTube, it also presses Skip
-when the button appears. You do not touch the remote.
+A 384-line shell script that runs on your TV. When a Netflix, Prime Video or YouTube ad starts, it
+mutes the sound. When your show comes back, it restores the sound. You do not touch the remote.
 
 No root. No app to install. The script does not modify Netflix, Prime Video or YouTube. One command
 removes it.
@@ -21,17 +20,14 @@ This is the log from a real evening on my TV:
 23:13:02 ad break started (Prime Video took away seeking): muted
 23:15:41 ad break ended (Prime Video gave seeking back): unmuted
 00:03:56 ad break started (YouTube prepared two videos): muted
-00:04:05 pressed OK for Skip: ad skipped
 00:04:06 ad break ended (the video's player started): unmuted
 ```
 
-The first six lines are Netflix. The next two are Prime Video. The last three are YouTube.
+The first six lines are Netflix. The next two are Prime Video. The last two are YouTube.
 
 On Netflix, the watcher presses mute one to two seconds after an ad starts. On Prime Video and
-YouTube, it presses mute as the ad starts. On Netflix and Prime Video it does not skip or block
-ads: the ad still plays, in silence. On YouTube it presses the OK button on the remote for you,
-about 6.5 seconds into each ad. If the ad has a Skip button, that skips the ad. It does not block
-ads.
+YouTube, it presses mute as the ad starts. It does not skip or block ads. The ad still plays, in
+silence. On YouTube you can press Skip yourself when the button appears.
 
 ## Will it work on my TV?
 
@@ -65,8 +61,8 @@ into it. First, do step 1 of the manual setup (turn on USB debugging). The agent
 step for you.
 
 ```text
-Set up the ad-mute watcher on my Google TV. It mutes ads in Netflix, Prime Video and YouTube, and
-it presses Skip on YouTube ads. Use this repository:
+Set up the ad-mute watcher on my Google TV. It mutes ads in Netflix, Prime Video and YouTube. Use
+this repository:
 https://github.com/nitinm21/ad-mute-tv
 
 Follow these steps in order. Tell me what you are doing at each step.
@@ -88,9 +84,8 @@ Follow these steps in order. Tell me what you are doing at each step.
    Then run --status and make sure that it prints "running".
 6. Ask me to watch Netflix, Prime Video or YouTube until an ad break. The same watcher covers all
    three apps. Then run --log and show me the lines for that break.
-   - On YouTube, tell me not to press any button during the ad. The watcher presses OK about 6.5
-     seconds into the ad, to skip it. A correct break has three log lines: "ad break started
-     (YouTube prepared two videos)", "pressed OK for Skip", and "ad break ended".
+   - A correct YouTube break has two log lines: "ad break started (YouTube prepared two
+     videos)" and "ad break ended". The watcher does not press Skip. I can press it myself.
    - An ad in the middle of a YouTube video is not muted yet. That is a known limit, not a fault
      in the setup.
 7. Finish with a short summary: how to start the watcher again after a TV reboot, how to stop it,
@@ -101,7 +96,8 @@ Rules:
 - Do not root the TV. Do not disable, uninstall or install any package. Do not change any TV
   setting. Do not edit the scripts to force them to work on an unsupported TV.
 - Do not take screenshots of the TV and do not send any key to the TV yourself. The watcher sends
-  two keys only: mute, and OK on a YouTube ad.
+  one key only: mute. Do not add a Skip press: with no Skip button on screen, the OK key pauses
+  the ad or opens a side panel, and the "next" media key jumps to another video.
 - If a command fails twice, stop and show me the error. Do not retry in a loop.
 - Do not put my TV's IP address, serial number or Wi-Fi name in any file, commit or issue.
 ```
@@ -175,8 +171,7 @@ watcher runs on the TV.
 ### 6. Watch something
 
 Open Netflix, Prime Video or YouTube. At the next ad break, the mute icon appears. When the show
-returns, the icon goes away. On YouTube, do not press a button during the ad: the watcher presses
-OK for you when the Skip button is on screen.
+returns, the icon goes away.
 To see what the watcher did:
 
 ```bash
@@ -211,17 +206,16 @@ Put `TV_HOST=<your TV's IP>` in front of each command.
   150-second cap restores the sound. On Prime Video, the watcher reads the playback status again
   every two seconds, with a 600-second cap as the last resort.
 - The Prime Video part is new. It is tested on one evening with two ad breaks.
-- The YouTube part is new. It is tested on one evening with six ad breaks, all before a video.
+- The YouTube part is new. It is tested on two days with twelve ad breaks, all before a video.
   An ad in the middle of a YouTube video is not muted yet. The watcher only writes a log line
   when it sees a possible one.
-- On YouTube, the watcher presses OK about 6.5 seconds into each ad, which is one to two seconds
-  after the Skip button appears. An ad with no Skip button is an untested case. If the press
-  pauses playback, the watcher presses OK again to resume. Do not press a button yourself at that
-  moment, because two presses can pause the video.
+- On YouTube, the watcher does not press Skip. The TV's log does not show when the Skip button is
+  on screen, and a blind key press is not safe. In my tests, the OK key paused one ad and opened
+  the advertiser's side panel on another, and the "next" media key jumped to another video.
 - On YouTube, when two ads play in a row, the watcher tells the second ad from your video by the
-  picture size and frame rate. If they are the same, it waits up to 3 seconds, so a video can
-  start with up to 3 seconds of silence. If the YouTube watcher is ever wrong, a 180-second cap
-  restores the sound.
+  picture size and frame rate. If that does not decide it, the watcher waits up to 4 seconds, so
+  a video can start with up to 4 seconds of silence. If the YouTube watcher is ever wrong, a
+  180-second cap restores the sound.
 - USB debugging stays on, which lets a computer that you approved on the TV screen run commands on
   the TV. Use it on a home network that you trust. Do not forward port 5555 from your router.
 
@@ -299,30 +293,31 @@ the title of your video and all the usual actions. Its accessibility tree is emp
 YouTube app writes a detailed log of its video player, and the ad shows there before it plays.
 
 Before YouTube plays a video, it asks the TV which video formats it can decode. It asks one group
-of questions for each video that it prepares. A page with no ad prepares one video. A page with an
-ad prepares two: your video, and the ad.
+of questions for each video that it prepares, and each group ends with the audio formats. A page
+with no ad prepares one video. A page with an ad prepares two: your video, and the ad.
 
 ```
 Navigated to https://www.youtube.com/tv#/watch?v=...
-isTypeSupported("video/mp4; codecs=\"avc1.640028\"; ...; width=1920; height=804; framerate=24; ...")    <- your video
-isTypeSupported("video/mp4; codecs=\"avc1.640028\"; ...; width=1920; height=1080; framerate=30; ...")   <- the ad
-Creating SbPlayerPrivateImpl. There are 1 players.                                                      <- the ad starts
+isTypeSupported("video/mp4; codecs=\"av01.0.12M.08\"; ...; width=3840; height=1608; framerate=24; ...")   <- your video
+isTypeSupported("audio/webm; codecs=\"opus\"; channels=2")
+isTypeSupported("video/mp4; codecs=\"av01.0.08M.08\"; ...; width=1920; height=1080; framerate=30; ...")   <- the ad
+isTypeSupported("audio/webm; codecs=\"opus\"; channels=2")
+Creating SbPlayerPrivateImpl. There are 1 players.                                                        <- the ad starts
 ```
 
 The watcher counts the groups between the page load and the first player. If there are two, the
 first player is an ad, and the watcher mutes about 0.4 seconds before the ad's first frame. On my
-TV, one evening had five ad breaks, four videos with no ad, and several previews on the home page.
-The watcher muted the five breaks and nothing else.
+TV, two days had twelve ad breaks, many videos with no ad, and several previews on the home page.
+In a replay of both recordings, the watcher mutes the twelve breaks and nothing else.
 
-Each ad and your video get a player of their own, so the end of the break is a new player. Two of
-the five breaks had two ads. If YouTube asked about no new format during the ad, the new player is
-your video. If it did, the watcher compares the new player's picture size and frame rate with your
-video's. If that does not decide it, a stream that loads completely within 3 seconds is another
-ad.
+Each ad and your video get a player of their own, so the end of the break is a new player. Five
+of the twelve breaks had two ads. If YouTube asked about no new format during the ad, the new
+player is your video. If it did, the new player can be a second ad, and the watcher compares its
+picture size and frame rate with your video's. A stream that loads completely in its first
+seconds is also an ad. If nothing shows an ad within 4 seconds, the watcher takes the new player
+as your video and unmutes.
 
-To skip, the watcher waits 6.5 seconds after an ad's player starts and then sends the OK key. The
-Skip button has the focus when it appears, so OK presses it. Two seconds later, the watcher reads
-YouTube's playback status. If the press paused playback, it presses OK again.
+The watcher does not press Skip, because the log does not show the Skip button.
 
 If you turn the sound back on during a YouTube ad, the watcher leaves it on until your video
 starts.
@@ -335,8 +330,8 @@ You can run the watcher on a computer with no TV. `tools/replay.py` feeds a save
 the same script, with the mute key and the clock replaced by fakes. The test replays a real
 Netflix evening: 13 normal seeks, one mid-episode ad break, and two ads after a seek. A second test
 replays a Prime Video evening: an ad before a movie, one ad break in the middle, and more than ten seeks.
-A third test replays a YouTube evening: five ad breaks, two of them with two ads, and four videos
-with no ad. The replay does not send the OK key, so the Skip press is tested only on the TV.
+Two more tests replay YouTube recordings: twelve ad breaks, five of them with two ads, videos with
+no ad, a 60 fps video, and videos that started by autoplay.
 
 ```bash
 python3 -m unittest discover -s tests -v
