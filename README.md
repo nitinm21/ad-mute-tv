@@ -1,15 +1,12 @@
 # Mute Netflix, Prime Video and YouTube ads on Google TV
 
-When an ad starts, your TV goes quiet. When your show comes back, so does the sound. You never
+When an ad starts, your TV mutes itself. When your show comes back, so does the sound. You never
 touch the remote.
 
 Ad Mute TV is a small script that runs on the TV itself. It needs no root and no app install, and
 it leaves Netflix, Prime Video and YouTube untouched. One command removes it.
 
-<!-- DEMO: put a 15-second clip here (movie, ad starts, mute icon appears, movie returns, sound returns). -->
 
-It mutes ads. It doesn't skip or block them, so the ad still plays, just in silence. On YouTube,
-you can press Skip yourself when the button appears.
 
 Built and tested on a Philips R8G running Google TV 14. Not sure about your TV? Setup starts with a
 check that gives you a yes or a no and changes nothing on the TV.
@@ -20,8 +17,7 @@ The fastest route, if you use Claude Code, Codex, Gemini CLI or another agent wi
 
 You need a Mac or Linux computer with Python 3, on the same Wi-Fi as the TV. On Windows, use WSL.
 
-1. Turn on USB debugging on the TV. This is step 1 of the manual setup below, and it's the one
-   step the agent can't do for you.
+1. Turn on USB debugging on the TV.
 2. Paste this prompt into your agent.
 
 ```text
