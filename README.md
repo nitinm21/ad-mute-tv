@@ -155,22 +155,6 @@ Put `TV_HOST=<your TV's IP>` in front of each one.
 | `./ad_mute.sh --stop` | Stops the watcher and restores the sound if it was muted. |
 | `./ad_mute.sh --remove` | Stops the watcher and deletes its files from the TV. |
 
-## Limitations
-
-- **A TV restart stops the watcher.** Android doesn't let a script start at boot without root, so
-  run `./ad_mute.sh` again after a restart. Standby is fine.
-- **It's tested on one TV.** Other Google TVs with a Realtek chip will likely work. On MediaTek
-  and Amlogic TVs, Netflix detection won't work, but Prime Video and YouTube may.
-- **Netflix mutes a beat late.** You hear the first second or two of each ad.
-- **YouTube ads in the middle of a video aren't muted yet.** Ads before a video are. After two
-  ads in a row, your video can start with up to four seconds of silence.
-- **Prime Video and YouTube support is newer** and has seen less testing than Netflix.
-- **Apps and firmware change.** An update to Netflix, Prime Video, YouTube or the TV can break
-  detection. If the watcher ever gets it wrong, press mute on your remote and it backs off. If
-  you do nothing, a safety timer restores the sound.
-- **USB debugging stays on.** A computer you've approved on the TV screen can run commands on the
-  TV. Use this on a home network you trust, and don't forward port 5555 from your router.
-
 ## Your TV isn't supported?
 
 Open an issue with the output of `./ad_mute.sh --check`. The same approach can work on other
