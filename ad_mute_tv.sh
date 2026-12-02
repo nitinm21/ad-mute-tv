@@ -37,8 +37,9 @@
 # Seen 2026-11-28 on a 96 s ad before a movie: the actions dropped 0.1 s before the ad's first frame
 # and came back on the movie's first frame. Pause, resume and seeks in the movie keep the seek bit.
 # (The ad is stitched into the movie's stream, so the Realtek signals below do not show it: the player
-# position is the movie position plus the ads played so far.) This is a level signal, so the guard
-# loop also reads it from `dumpsys media_session` every POLL seconds and repairs a missed line.
+# position is the movie position plus the ads played so far.) The Bluetooth line stops after a
+# Bluetooth restart that picks another app as its active player, so prime_poll also reads the session
+# from `dumpsys media_session` every PRIME_POLL seconds and prints each change in the same format.
 #
 # NETFLIX:
 # Netflix gives no ad signal of its own (no text in the accessibility tree, no log line, its
@@ -94,6 +95,7 @@ YTW=$DIR/ad_mute.ytw         # serial of the player the watcher is still decidin
 YT_CAP=180                   # longest YouTube ad break, in seconds of playing
 YT_WAIT=4                    # how long a new player during an ad has to show that it is another ad
 PRIME_CAP=600                # Prime tells us when the ad ends; this cap is only a last resort
+PRIME_POLL=0.5               # how often Prime's media session is read while it plays, in seconds
 SMALL=720                    # a VO width at or below this is the switch blip
 CAP=150                      # longest ad break, in seconds of playing (the longest seen was 77 s)
 WINDOW=150                   # after a hand unmute, ignore a switch for this long
@@ -236,8 +238,29 @@ echo 0 > "$IGNORE"
 echo 0 > "$YTP"; echo 0 > "$YTW"
 [ "$DRY" = 1 ] || log "started, pid $$"
 
+prime_poll() { # Reads Prime Video's media session itself and prints each change as the Bluetooth line.
+  # The Bluetooth bridge logs only its "active player". After a Bluetooth restart it can pick another
+  # app and stay there (2026-12-01: VLC from 20:29 on), and then Prime's ads went unseen. Every
+  # PRIME_POLL seconds while Prime has a playing, buffering or paused session, 3 s otherwise.
+  sleep 3                                                 # after the start-up skip in the main loop
+  last=
+  while :; do
+    x=$(dumpsys media_session | awk -v p="package=$PRIME" '
+      index($0, p) {f = 1; next}
+      f && /state=PlaybackState/ {print; f = 0}')
+    st=${x#*\{state=}; st=${st%%\(*}
+    a=${x#*, actions=}; a=${a%%,*}
+    [ -n "$x" ] || { st=NONE; a=0; }
+    if [ "$st $a" != "$last" ]; then
+      last="$st $a"
+      echo "$(date +%s).000 prime_poll: onPlaybackStateChanged(): $PRIME : PlaybackState {state=$st(0), actions=$a, }"
+    fi
+    case "$st" in PLAYING|BUFFERING|PAUSED) sleep $PRIME_POLL ;; *) sleep 3 ;; esac
+  done
+}
+
 source_lines() {
-  if [ "$DRY" = 1 ]; then cat; else logcat -v epoch -T 1 2>/dev/null; fi
+  if [ "$DRY" = 1 ]; then cat; else { logcat -v epoch -T 1 2>/dev/null & prime_poll; }; fi
 }
 
 started=$(date +%s)
